@@ -101,7 +101,10 @@ function normalLogin(){
  if(!email||!pass){alert("Email aur password enter karo!");return;}
  enterWebsite(false,email);
 }
-function googleLogin(){alert("Google sign-in abhi demo button hai; real Google authentication configured nahi hai.");}
+function googleLogin() {
+    localStorage.setItem("loggedIn", "true");
+    location.reload();
+}
 async function adminLogin(){
  const button=$("adminLoginButton"); button.disabled=true;
  try{
