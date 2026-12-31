@@ -44,11 +44,16 @@ nav{text-align:right;padding:12px}
 <button class="full" onclick="showAdmin()">Admin Login</button>
 </section>
 
+
 <section class="auth" id="signupScreen" style="display:none">
 <h2>Create Account</h2>
-<p class="small">Demo website: normal login does not create an account.</p>
-<button class="full" onclick="showLogin()">Back to Login</button>
+<input id="signupUsername" type="text" placeholder="Username">
+<input id="signupEmail" type="email" placeholder="Email Address">
+<input id="signupPassword" type="password" placeholder="Password">
+<button class="full" onclick="createAccount()">Create Account</button>
+<div class="switch"><a onclick="showLogin()">Back to Login</a></div>
 </section>
+
 
 <section class="auth" id="adminScreen" style="display:none">
 <h2>Admin Login</h2>
@@ -96,9 +101,51 @@ function enterWebsite(admin,user){
  goHome();
 }
 function normalLogin(){
- const email=$("email").value.trim(), pass=$("password").value;
- if(!email||!pass){alert("Email aur password enter karo!");return;}
- enterWebsite(false,email);
+ const email=$("email").value.trim().toLowerCase();
+ const pass=$("password").value;
+
+ if(!email||!pass){
+  alert("Email aur password enter karo!");
+  return;
+ }
+
+ let accounts=JSON.parse(localStorage.getItem("got_accounts")||"[]");
+ const account=accounts.find(a=>a.email===email&&a.password===pass);
+
+ if(!account){
+  alert("Account nahi mila ya password galat hai.");
+  return;
+ }
+
+ enterWebsite(false,account.username);
+}
+function createAccount(){
+ const username=$("signupUsername").value.trim();
+ const email=$("signupEmail").value.trim().toLowerCase();
+ const password=$("signupPassword").value;
+
+ if(!username||!email||!password){
+  alert("Saari details fill karo!");
+  return;
+ }
+
+ if(password.length<6){
+  alert("Password kam az kam 6 characters ka hona chahiye.");
+  return;
+ }
+
+ let accounts=JSON.parse(localStorage.getItem("got_accounts")||"[]");
+
+ if(accounts.some(a=>a.email===email)){
+  alert("Is email se account pehle se bana hua hai.");
+  return;
+ }
+
+ accounts.push({username,email,password});
+ localStorage.setItem("got_accounts",JSON.stringify(accounts));
+
+ alert("Account successfully created!");
+ enterWebsite(false,username);
 }
 function googleLogin() {
     localStorage.setItem("loggedIn", "true");
