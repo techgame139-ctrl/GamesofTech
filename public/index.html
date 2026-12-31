@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Games of Tech</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#071b12;color:white;font-family:Arial}
+header{background:#087b3b;padding:22px;text-align:center;font-size:28px;font-weight:bold}
+.auth{max-width:390px;margin:55px auto;background:#123c27;padding:25px;border-radius:14px}
+.auth h2{text-align:center}
+input{width:100%;padding:13px;margin:9px 0;border:0;border-radius:7px}
+button{background:#0b9b4d;color:white;border:0;padding:12px 16px;border-radius:7px;cursor:pointer;font-weight:bold;margin:5px 0}
+button:hover{background:#16c765}
+button:disabled{opacity:.55;cursor:wait}
+.full{width:100%}
+.switch{text-align:center;margin-top:15px}
+.switch a{color:#58e995;cursor:pointer}
+#website{display:none;max-width:1100px;margin:auto;padding:20px}
+nav{text-align:right;padding:12px}
+.categories,.games{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px}
+.category,.game{background:#123c27;padding:25px;border-radius:12px}
+.category{text-align:center;font-size:22px;cursor:pointer}
+.category:hover{background:#17613a}
+#gamePage{display:none}
+.adminOnly{display:none}
+.small{color:#b8d9c5;font-size:13px;text-align:center}
+#status{color:#b8d9c5;min-height:22px;margin:10px 0}
+.game button{display:block;width:100%}
+</style>
+</head>
+<body>
+<header>🎮 Games of Tech</header>
+
+<section class="auth" id="loginScreen">
+<h2>Welcome Back!</h2>
+<p class="small">Login to continue to Games of Tech</p>
+<input id="email" type="email" placeholder="Email Address">
+<input id="password" type="password" placeholder="Password">
+<button class="full" onclick="normalLogin()">Login</button>
+<button class="full" onclick="googleLogin()">Continue with Google</button>
+<div class="switch">Don't have an account? <a onclick="showSignup()">Create Here</a></div>
+<hr>
+<button class="full" onclick="showAdmin()">Admin Login</button>
+</section>
+
+<section class="auth" id="signupScreen" style="display:none">
+<h2>Create Account</h2>
+<p class="small">Demo website: normal login does not create an account.</p>
+<button class="full" onclick="showLogin()">Back to Login</button>
+</section>
+
+<section class="auth" id="adminScreen" style="display:none">
+<h2>Admin Login</h2>
+<input id="adminUsername" placeholder="Admin Username" autocomplete="username">
+<input id="adminPassword" type="password" placeholder="Admin Password" autocomplete="current-password">
+<button class="full" id="adminLoginButton" onclick="adminLogin()">Login as Admin</button>
+<div class="switch"><a onclick="showLogin()">Back to Normal Login</a></div>
+</section>
+
+<div id="website">
+<nav><span id="welcome"></span> <button onclick="logout()">Logout</button></nav>
+<div id="homePage">
+<h2>Choose Your Category</h2>
+<div class="categories">
+<div class="category" onclick="openCategory('shooting')">🔫<br>Shooting</div>
+<div class="category" onclick="openCategory('adventure')">🧭<br>Adventure</div>
+<div class="category" onclick="openCategory('horror')">👻<br>Horror</div>
+</div>
+</div>
+<div id="gamePage">
+<button onclick="goHome()">← Back</button>
+<h2 id="categoryTitle"></h2>
+<button class="adminOnly" onclick="addGame()">＋ Add Game</button>
+<div id="status" aria-live="polite"></div>
+<div class="games" id="gamesList"></div>
+</div>
+</div>
+
+<input type="file" id="filePicker" accept=".zip,application/zip" hidden>
+
+<script>
+let isAdmin=false, currentCategory="", games=[], adminToken="";
+const $=id=>document.getElementById(id);
+const API="/.netlify/functions";
+const CHUNK_SIZE=3*1024*1024;
+
+function hideScreens(){["loginScreen","signupScreen","adminScreen"].forEach(id=>$(id).style.display="none");}
+function showLogin(){hideScreens();$("loginScreen").style.display="block";}
+function showSignup(){hideScreens();$("signupScreen").style.display="block";}
+function showAdmin(){hideScreens();$("adminScreen").style.display="block";}
+function enterWebsite(admin,user){
+ isAdmin=admin; hideScreens(); $("website").style.display="block";
+ $("welcome").textContent=admin?"Admin":user;
+ document.querySelectorAll(".adminOnly").forEach(b=>b.style.display=admin?"inline-block":"none");
+ goHome();
+}
+function normalLogin(){
+ const email=$("email").value.trim(), pass=$("password").value;
+ if(!email||!pass){alert("Email aur password enter karo!");return;}
+ enterWebsite(false,email);
+}
+function googleLogin(){alert("Google sign-in abhi demo button hai; real Google authentication configured nahi hai.");}
+async function adminLogin(){
+ const button=$("adminLoginButton"); button.disabled=true;
+ try{
+  const r=await fetch(API+"/admin-login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("adminUsername").value,password:$("adminPassword").value})});
+  const data=await r.json();
+  if(!r.ok) throw new Error(data.error||"Admin login failed");
+  adminToken=data.token;
+  enterWebsite(true,"Admin");
+ }catch(e){alert(e.message||"Admin login failed");}
+ finally{button.disabled=false;}
+}
+function logout(){isAdmin=false;adminToken="";$("website").style.display="none";showLogin();}
+function goHome(){$("homePage").style.display="block";$("gamePage").style.display="none";}
+async function openCategory(cat){
+ currentCategory=cat; $("homePage").style.display="none"; $("gamePage").style.display="block";
+ $("categoryTitle").textContent=cat.toUpperCase()+" GAMES";
+ await loadGames();
+}
+function authHeaders(){return {"Authorization":"Bearer "+adminToken};}
+async function loadGames(){
+ $("status").textContent="Loading games...";
+ try{
+  const r=await fetch(API+"/games");
+  if(!r.ok) throw new Error("Games load nahi ho sake.");
+  games=await r.json();
+  renderGames();
+  $("status").textContent=games.filter(g=>g.category===currentCategory).length?"":"Abhi is category mein koi game add nahi hui.";
+ }catch(e){$("status").textContent=e.message;}
+}
+function addGame(){if(isAdmin)$("filePicker").click();}
+$("filePicker").addEventListener("change",async e=>{
+ const file=e.target.files[0]; if(!file||!isAdmin)return;
+ if(!file.name.toLowerCase().endsWith(".zip")){alert("Sirf ZIP file select karo.");e.target.value="";return;}
+ const name=prompt("Game ka naam likho:");
+ if(!name||!name.trim()){e.target.value="";return;}
+ const id=crypto.randomUUID(), total=Math.ceil(file.size/CHUNK_SIZE);
+ $("status").textContent="Uploading game... 0%";
+ try{
+  for(let i=0;i<total;i++){
+   const chunk=file.slice(i*CHUNK_SIZE,Math.min(file.size,(i+1)*CHUNK_SIZE));
+   const r=await fetch(`${API}/games?id=${encodeURIComponent(id)}&part=${i}`,{method:"POST",headers:authHeaders(),body:chunk});
+   if(!r.ok){const d=await r.json().catch(()=>({}));throw new Error(d.error||"Upload failed");}
+   $("status").textContent=`Uploading game... ${Math.round((i+1)/total*100)}%`;
+  }
+  const done=await fetch(`${API}/games?complete=1`,{method:"POST",headers:{...authHeaders(),"Content-Type":"application/json"},body:JSON.stringify({id,name:name.trim(),category:currentCategory,fileName:file.name,size:file.size,totalChunks:total})});
+  if(!done.ok){const d=await done.json().catch(()=>({}));throw new Error(d.error||"Game save nahi hui");}
+  await loadGames();
+  $("status").textContent="Game online save ho gayi!";
+ }catch(err){$("status").textContent="Upload error: "+err.message;alert(err.message);}
+ finally{e.target.value="";}
+});
+async function deleteGame(id){
+ if(!isAdmin||!confirm("Delete this game?"))return;
+ try{
+  const r=await fetch(API+"/games?id="+encodeURIComponent(id),{method:"DELETE",headers:authHeaders()});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(d.error||"Delete failed");
+  await loadGames();
+ }catch(e){alert(e.message);}
+}
+function downloadGame(id){window.location.href=API+"/download?id="+encodeURIComponent(id);}
+function renderGames(){
+ const list=$("gamesList");list.innerHTML="";
+ games.filter(g=>g.category===currentCategory).forEach(g=>{
+  const card=document.createElement("div");card.className="game";
+  const h=document.createElement("h3");h.textContent=g.name;
+  const d=document.createElement("button");d.textContent="⬇ Download Game";d.onclick=()=>downloadGame(g.id);
+  card.append(h,d);
+  if(isAdmin){const del=document.createElement("button");del.textContent="Delete Game";del.onclick=()=>deleteGame(g.id);card.append(del);}
+  list.append(card);
+ });
+}
+</script>
+</body>
+</html>
